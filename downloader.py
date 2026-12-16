@@ -53,6 +53,35 @@ BROWSERS = [
 ]
 
 
+# Profile folders of Chromium-based browsers: normal install, then Flatpak.
+# yt-dlp only knows the normal paths (and Flatpak Firefox), so for Flatpak
+# browsers we pass the profile folder ourselves.
+_BROWSER_DIRS = {
+    'brave': ('~/.config/BraveSoftware/Brave-Browser',
+              '~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser'),
+    'chrome': ('~/.config/google-chrome',
+               '~/.var/app/com.google.Chrome/config/google-chrome'),
+    'chromium': ('~/.config/chromium',
+                 '~/.var/app/org.chromium.Chromium/config/chromium'),
+    'edge': ('~/.config/microsoft-edge',
+             '~/.var/app/com.microsoft.Edge/config/microsoft-edge'),
+    'vivaldi': ('~/.config/vivaldi',
+                '~/.var/app/com.vivaldi.Vivaldi/config/vivaldi'),
+    'opera': ('~/.config/opera',
+              '~/.var/app/com.opera.Opera/config/opera'),
+}
+
+
+def cookies_source(browser):
+    """yt-dlp 'cookiesfrombrowser' tuple for a browser, finding Flatpak installs."""
+    dirs = _BROWSER_DIRS.get(browser)
+    if dirs:
+        native, flatpak = (os.path.expanduser(d) for d in dirs)
+        if not os.path.isdir(native) and os.path.isdir(flatpak):
+            return (browser, flatpak)
+    return (browser,)
+
+
 def normalize_url(url):
     """Add a scheme and map rednote.com to xiaohongshu.com (what yt-dlp knows)."""
     url = url.strip()
@@ -125,7 +154,7 @@ class Download:
             'postprocessor_hooks': [self._postprocessor_hook],
         }
         if self.cookies_browser:
-            opts['cookiesfrombrowser'] = (self.cookies_browser,)
+            opts['cookiesfrombrowser'] = cookies_source(self.cookies_browser)
         if self.audio_only:
             opts['format'] = 'bestaudio/best'
             opts['postprocessors'] = [{
@@ -151,13 +180,13 @@ class Download:
             fraction = done / total if total else None
             parts = []
             if total:
-                parts.append(f'{_size(done)} de {_size(total)}')
+                parts.append(f'{_size(done)} of {_size(total)}')
             else:
                 parts.append(_size(done))
             if d.get('speed'):
                 parts.append(f'{_size(d["speed"])}/s')
             if d.get('eta') is not None:
-                parts.append(f'quedan {_duration(d["eta"])}')
+                parts.append(f'{_duration(d["eta"])} left')
             self.on_progress(fraction, ' · '.join(parts))
 
     def _postprocessor_hook(self, d):
@@ -166,18 +195,26 @@ class Download:
         if d['status'] == 'started':
             name = d.get('postprocessor', '')
             if name == 'Merger':
-                self.on_status('Uniendo video y audio…')
+                self.on_status('Merging video and audio…')
             elif name == 'ExtractAudio':
-                self.on_status('Convirtiendo a MP3…')
+                self.on_status('Converting to MP3…')
 
     def run(self):
         """Download and return the final file path. Raises on error/cancel."""
         if shutil.which('ffmpeg') is None:
-            raise RuntimeError('Falta ffmpeg. Instálalo con: sudo apt install ffmpeg')
+            raise RuntimeError('ffmpeg is missing. Install it with: sudo apt install ffmpeg')
         os.makedirs(self.output_dir, exist_ok=True)
 
-        self.on_status('Obteniendo información…')
+        self.on_status('Getting video info…')
         with yt_dlp.YoutubeDL(self._options()) as ydl:
+            if self.cookies_browser:
+                try:
+                    ydl.cookiejar  # read the browser cookies now, to report errors clearly
+                except Exception as e:  # noqa: BLE001
+                    raise RuntimeError(
+                        f'Could not read the cookies of {self.cookies_browser} '
+                        f'({e}). Turn off "Use my browser login" or pick another '
+                        'browser.') from e
             if urlparse(self.url).hostname in ('xhslink.com', 'www.xhslink.com'):
                 # Rednote short link: follow the redirect to the real note.
                 with ydl.urlopen(self.url) as response:
@@ -186,10 +223,10 @@ class Download:
             if info.get('_type') == 'playlist':
                 entries = [e for e in info.get('entries') or [] if e]
                 if not entries:
-                    raise RuntimeError('No se encontró ningún video en ese enlace')
+                    raise RuntimeError('No video found at that link')
                 info = entries[0]
             self.title = info.get('title') or info.get('id')
-            self.on_status(f'Descargando: {self.title}')
+            self.on_status(f'Downloading: {self.title}')
             info = ydl.process_ie_result(info, download=True)
 
         downloads = info.get('requested_downloads') or []
@@ -213,33 +250,37 @@ def _duration(seconds):
     return f'{seconds} s'
 
 
-REDNOTE_LOGIN_HINT = ('Rednote no mostró el video. Rednote exige tener la sesión iniciada: '
-                      'entra en rednote.com con tu navegador y activa '
-                      '"Usar la sesión de mi navegador".')
+REDNOTE_LOGIN_HINT = ('Rednote did not show the video. Copy the link from Rednote with '
+                      '"Share → Copy link" and try again. If it still fails, log in at '
+                      'rednote.com and turn on "Use my browser login".')
 
 
 def friendly_error(exc, platform=None, used_cookies=False):
-    """Turn a yt-dlp exception into a short Spanish message."""
+    """Turn a yt-dlp exception into a short, friendly message."""
     text = str(exc)
     if text.startswith('ERROR: '):
         text = text[7:]
     low = text.lower()
+    if text.startswith('Could not read the cookies'):
+        return text
     if 'could not find' in low and 'cookies database' in low:
-        return 'No se encontraron las cookies de ese navegador. ¿Está instalado y has iniciado sesión?'
+        return 'No cookies found for that browser. Is it installed and are you logged in?'
     if platform == 'Rednote' and ('300031' in low or 'no video formats' in low
+                                  or 'initial state' in low
                                   or '/404' in low or 'unsupported url' in low):
         if used_cookies:
-            return ('Rednote no mostró el video. Puede que la nota sea solo de imágenes, '
-                    'que se haya borrado o que la sesión del navegador haya caducado.')
+            return ('Rednote did not show the video. Copy the link again from your browser '
+                    '(Share → Copy link) and try again. The note may also be images only, '
+                    'or your login may have expired.')
         return REDNOTE_LOGIN_HINT
     if 'ip address is blocked' in low:
-        return 'Este video no está disponible desde tu país o red.'
+        return 'This video is not available in your country or network.'
     if 'unsupported url' in low:
-        return 'Ese enlace no es compatible.'
+        return 'That link is not supported.'
     if 'private' in low or 'login' in low or 'cookies' in low:
-        return 'El video es privado o requiere iniciar sesión.'
+        return 'The video is private or requires a login.'
     if 'not available' in low or 'unavailable' in low:
-        return 'El video no está disponible.'
+        return 'The video is not available.'
     if 'unable to download' in low and ('http error' in low or 'network' in low):
-        return 'Error de red al descargar. Revisa tu conexión e inténtalo de nuevo.'
-    return text.splitlines()[0][:300] if text else 'Error desconocido.'
+        return 'Network error while downloading. Check your connection and try again.'
+    return text.splitlines()[0][:300] if text else 'Unknown error.'

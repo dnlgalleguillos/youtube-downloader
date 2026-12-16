@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install "Descargador de Videos" for the current user (no sudo needed).
+# Install "Video Downloader" for the current user (no sudo needed).
 #
 #   ./install.sh             install or update (also updates yt-dlp)
 #   ./install.sh --uninstall remove the app menu entry and icon
@@ -52,18 +52,17 @@ cp "$DIR/data/icons/hicolor/scalable/apps/$APP_ID.svg" "$ICON_FILE"
 cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Descargador de Videos
-GenericName=Video Downloader
-Comment=Descarga videos de YouTube, TikTok y Rednote
+Name=Video Downloader
+Comment=Download videos from YouTube, TikTok and Rednote
 Exec="$VENV/bin/python" "$DIR/gui.py"
 Icon=$APP_ID
 Terminal=false
 Categories=AudioVideo;Video;GTK;GNOME;
-Keywords=youtube;tiktok;rednote;xiaohongshu;video;download;descargar;mp3;
+Keywords=youtube;tiktok;rednote;xiaohongshu;video;download;mp3;
 StartupNotify=true
 EOF
 refresh_caches
 
 echo
-echo "Installed. Open \"Descargador de Videos\" from the GNOME Activities overview."
+echo "Installed. Open \"Video Downloader\" from the GNOME Activities overview."
 echo "To run it from a terminal: \"$VENV/bin/python\" \"$DIR/gui.py\""

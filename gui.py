@@ -1,4 +1,4 @@
-"""Descargador de Videos — GTK4/libadwaita app for GNOME.
+"""Video Downloader — GTK4/libadwaita app for GNOME.
 
 Downloads videos from YouTube, TikTok and Rednote using downloader.py.
 """
@@ -20,13 +20,13 @@ from downloader import (BROWSERS, Download, DownloadCancelled,  # noqa: E402
                         detect_platform, engine_version, friendly_error)
 
 APP_ID = 'io.github.dnlgalleguillos.VideoDownloader'
-APP_NAME = 'Descargador de Videos'
+APP_NAME = 'Video Downloader'
 VERSION = '2.0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(GLib.get_user_config_dir(), 'video-downloader', 'config.json')
 
-FORMATS = ['Video (MP4)', 'Solo audio (MP3)']
-QUALITY_LABELS = ['La mejor disponible', '1080p', '720p', '480p']
+FORMATS = ['Video (MP4)', 'Audio only (MP3)']
+QUALITY_LABELS = ['Best available', '1080p', '720p', '480p']
 QUALITY_KEYS = ['best', '1080p', '720p', '480p']
 
 
@@ -68,10 +68,10 @@ class MainWindow(Adw.ApplicationWindow):
         header.set_title_widget(Adw.WindowTitle(title=APP_NAME,
                                                 subtitle='YouTube · TikTok · Rednote'))
         menu = Gio.Menu()
-        menu.append('Actualizar motor de descarga', 'app.update-engine')
-        menu.append('Acerca de', 'app.about')
+        menu.append('Update Download Engine', 'app.update-engine')
+        menu.append('About Video Downloader', 'app.about')
         header.pack_end(Gtk.MenuButton(icon_name='open-menu-symbolic', menu_model=menu,
-                                       tooltip_text='Menú principal'))
+                                       tooltip_text='Main Menu'))
 
         self.toasts = Adw.ToastOverlay()
         toolbar = Adw.ToolbarView()
@@ -84,11 +84,11 @@ class MainWindow(Adw.ApplicationWindow):
 
         # --- Link -----------------------------------------------------------
         link_group = Adw.PreferencesGroup(
-            title='Enlace',
-            description='Pega el enlace de un video de YouTube, TikTok o Rednote.')
+            title='Link',
+            description='Paste a link to a YouTube, TikTok or Rednote video.')
         page.add(link_group)
 
-        self.url_row = Adw.EntryRow(title='Enlace del video')
+        self.url_row = Adw.EntryRow(title='Video link')
         self.url_row.set_input_purpose(Gtk.InputPurpose.URL)
         self.url_row.connect('changed', self.on_url_changed)
         self.url_row.connect('entry-activated', lambda *_: self.on_download_clicked(None))
@@ -99,32 +99,32 @@ class MainWindow(Adw.ApplicationWindow):
         self.url_row.add_suffix(self.platform_label)
 
         paste = Gtk.Button(icon_name='edit-paste-symbolic', valign=Gtk.Align.CENTER,
-                           tooltip_text='Pegar enlace')
+                           tooltip_text='Paste Link')
         paste.add_css_class('flat')
         paste.connect('clicked', self.on_paste_clicked)
         self.url_row.add_suffix(paste)
         link_group.add(self.url_row)
 
         # --- Options --------------------------------------------------------
-        options = Adw.PreferencesGroup(title='Opciones')
+        options = Adw.PreferencesGroup(title='Options')
         page.add(options)
 
-        self.format_row = Adw.ComboRow(title='Formato', model=Gtk.StringList.new(FORMATS))
+        self.format_row = Adw.ComboRow(title='Format', model=Gtk.StringList.new(FORMATS))
         self.format_row.set_selected(1 if self.config.get('audio_only') else 0)
         self.format_row.connect('notify::selected', self.on_format_changed)
         options.add(self.format_row)
 
-        self.quality_row = Adw.ComboRow(title='Calidad',
+        self.quality_row = Adw.ComboRow(title='Quality',
                                         model=Gtk.StringList.new(QUALITY_LABELS))
         quality = self.config.get('quality', 'best')
         self.quality_row.set_selected(QUALITY_KEYS.index(quality)
                                       if quality in QUALITY_KEYS else 0)
         options.add(self.quality_row)
 
-        self.folder_row = Adw.ActionRow(title='Guardar en', subtitle=self.folder)
+        self.folder_row = Adw.ActionRow(title='Save to', subtitle=self.folder)
         self.folder_row.set_subtitle_selectable(False)
         folder_button = Gtk.Button(icon_name='folder-open-symbolic', valign=Gtk.Align.CENTER,
-                                   tooltip_text='Elegir carpeta')
+                                   tooltip_text='Choose Folder')
         folder_button.add_css_class('flat')
         folder_button.connect('clicked', self.on_choose_folder)
         self.folder_row.add_suffix(folder_button)
@@ -132,12 +132,12 @@ class MainWindow(Adw.ApplicationWindow):
         options.add(self.folder_row)
 
         self.cookies_row = Adw.ExpanderRow(
-            title='Usar la sesión de mi navegador',
-            subtitle='Necesario para Rednote y videos que piden iniciar sesión',
+            title='Use my browser login',
+            subtitle='For videos that require signing in',
             show_enable_switch=True)
         self.cookies_row.set_enable_expansion(bool(self.config.get('use_cookies')))
         self.browser_row = Adw.ComboRow(
-            title='Navegador',
+            title='Browser',
             model=Gtk.StringList.new([label for label, _ in BROWSERS]))
         names = [name for _, name in BROWSERS]
         browser = self.config.get('browser', 'firefox')
@@ -165,7 +165,7 @@ class MainWindow(Adw.ApplicationWindow):
         # --- Button ---------------------------------------------------------
         button_group = Adw.PreferencesGroup()
         page.add(button_group)
-        self.button = Gtk.Button(label='Descargar', halign=Gtk.Align.CENTER)
+        self.button = Gtk.Button(label='Download', halign=Gtk.Align.CENTER)
         self.button.add_css_class('pill')
         self.button.add_css_class('suggested-action')
         self.button.set_size_request(200, -1)
@@ -174,7 +174,7 @@ class MainWindow(Adw.ApplicationWindow):
         button_group.add(self.button)
 
         # --- Recent downloads ----------------------------------------------
-        self.recent_group = Adw.PreferencesGroup(title='Descargas recientes', visible=False)
+        self.recent_group = Adw.PreferencesGroup(title='Recent downloads', visible=False)
         page.add(self.recent_group)
 
         # Drop a link onto the window
@@ -209,7 +209,7 @@ class MainWindow(Adw.ApplicationWindow):
                        self.folder_row, self.cookies_row):
             widget.set_sensitive(not busy)
         if busy:
-            self.button.set_label('Cancelar')
+            self.button.set_label('Cancel')
             self.button.remove_css_class('suggested-action')
             self.button.add_css_class('destructive-action')
             self.progress_group.set_visible(True)
@@ -217,7 +217,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.detail_label.set_text('')
             self.start_pulse()
         else:
-            self.button.set_label('Descargar')
+            self.button.set_label('Download')
             self.button.remove_css_class('destructive-action')
             self.button.add_css_class('suggested-action')
             self.button.set_sensitive(True)
@@ -241,13 +241,9 @@ class MainWindow(Adw.ApplicationWindow):
     def on_url_changed(self, row):
         platform = detect_platform(row.get_text())
         self.platform_label.set_visible(platform is not None)
-        self.platform_label.set_text({'Other': 'Otro sitio'}.get(platform, platform or ''))
+        self.platform_label.set_text({'Other': 'Other site'}.get(platform, platform or ''))
         if self.download is None:
             self.button.set_sensitive(platform is not None)
-        # Rednote needs a logged-in browser session; open the option for the user.
-        if platform == 'Rednote' and not self.cookies_row.get_enable_expansion():
-            self.cookies_row.set_enable_expansion(True)
-            self.toast('Rednote exige tener la sesión iniciada en tu navegador')
 
     def on_format_changed(self, *_):
         self.quality_row.set_visible(self.format_row.get_selected() == 0)
@@ -265,12 +261,12 @@ class MainWindow(Adw.ApplicationWindow):
                 self.url_row.grab_focus()
                 self.url_row.set_position(-1)
             else:
-                self.toast('El portapapeles no contiene texto')
+                self.toast('The clipboard has no text')
 
         clipboard.read_text_async(None, done)
 
     def on_choose_folder(self, _button):
-        dialog = Gtk.FileDialog(title='Elegir carpeta de descarga')
+        dialog = Gtk.FileDialog(title='Choose Download Folder')
         if os.path.isdir(self.folder):
             dialog.set_initial_folder(Gio.File.new_for_path(self.folder))
 
@@ -290,7 +286,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self.download is not None:
             self.download.cancel()
             self.button.set_sensitive(False)
-            self.status_label.set_text('Cancelando…')
+            self.status_label.set_text('Cancelling…')
             return
 
         url = self.url_row.get_text().strip()
@@ -308,7 +304,7 @@ class MainWindow(Adw.ApplicationWindow):
             on_status=lambda t: GLib.idle_add(self.status_label.set_text, t),
         )
         self.set_busy(True)
-        self.status_label.set_text('Preparando…')
+        self.status_label.set_text('Preparing…')
         threading.Thread(target=self.worker, args=(self.download, use_cookies),
                          daemon=True).start()
 
@@ -316,7 +312,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             path = download.run()
         except DownloadCancelled:
-            GLib.idle_add(self.finished, None, 'Descarga cancelada')
+            GLib.idle_add(self.finished, None, 'Download cancelled')
         except Exception as e:  # noqa: BLE001 — shown to the user
             message = friendly_error(e, download.platform, used_cookies)
             GLib.idle_add(self.finished, None, message)
@@ -335,19 +331,19 @@ class MainWindow(Adw.ApplicationWindow):
         self.download = None
         self.set_busy(False)
         if error:
-            self.progress_group.set_visible(error != 'Descarga cancelada')
+            self.progress_group.set_visible(error != 'Download cancelled')
             self.status_label.set_text(error)
             self.detail_label.set_text('')
             self.progress.set_fraction(0)
-            if error == 'Descarga cancelada':
+            if error == 'Download cancelled':
                 self.toast(error)
             return
 
         self.progress_group.set_visible(False)
         self.url_row.set_text('')
-        name = os.path.basename(path) if path else 'Descarga completada'
+        name = os.path.basename(path) if path else 'Download complete'
         self.add_recent(path, name)
-        self.toast(f'Descargado: {name}', 'Abrir', lambda: self.open_file(path), timeout=6)
+        self.toast(f'Downloaded: {name}', 'Open', lambda: self.open_file(path), timeout=6)
 
     def add_recent(self, path, name):
         row = Adw.ActionRow(title=name, subtitle=os.path.dirname(path) if path else '')
@@ -357,11 +353,11 @@ class MainWindow(Adw.ApplicationWindow):
                                  path.endswith('.mp3') else 'video-x-generic-symbolic'))
         if path:
             play = Gtk.Button(icon_name='media-playback-start-symbolic',
-                              valign=Gtk.Align.CENTER, tooltip_text='Abrir')
+                              valign=Gtk.Align.CENTER, tooltip_text='Open')
             play.add_css_class('flat')
             play.connect('clicked', lambda *_: self.open_file(path))
             folder = Gtk.Button(icon_name='folder-symbolic', valign=Gtk.Align.CENTER,
-                                tooltip_text='Mostrar en la carpeta')
+                                tooltip_text='Show in Folder')
             folder.add_css_class('flat')
             folder.connect('clicked', lambda *_: self.open_folder(path))
             row.add_suffix(play)
@@ -417,8 +413,8 @@ class App(Adw.Application):
             application_icon=APP_ID,
             developer_name='dnlgalleguillos',
             version=VERSION,
-            comments='Descarga videos y audio de YouTube, TikTok y Rednote.\n'
-                     f'Motor: yt-dlp {engine_version()}',
+            comments='Download video and audio from YouTube, TikTok and Rednote.\n'
+                     f'Engine: yt-dlp {engine_version()}',
             website='https://github.com/dnlgalleguillos/youtube-downloader',
             issue_url='https://github.com/dnlgalleguillos/youtube-downloader/issues',
             license_type=Gtk.License.GPL_3_0,
@@ -428,12 +424,12 @@ class App(Adw.Application):
     def on_update_engine(self, *_):
         window = self.get_active_window()
         if sys.prefix == sys.base_prefix:
-            window.toast('Solo disponible si instalaste la app con install.sh')
+            window.toast('Only available when installed with install.sh')
             return
         if self.updating:
             return
         self.updating = True
-        window.toast('Actualizando yt-dlp…')
+        window.toast('Updating yt-dlp…')
 
         def work():
             result = subprocess.run(
@@ -444,8 +440,8 @@ class App(Adw.Application):
 
         def done(ok):
             self.updating = False
-            window.toast('yt-dlp actualizado. Reinicia la app para usar la nueva versión.'
-                         if ok else 'No se pudo actualizar yt-dlp. Revisa tu conexión.',
+            window.toast('yt-dlp updated. Restart the app to use the new version.'
+                         if ok else 'Could not update yt-dlp. Check your connection.',
                          timeout=6)
 
         threading.Thread(target=work, daemon=True).start()
@@ -453,7 +449,7 @@ class App(Adw.Application):
 
 def main():
     if shutil.which('ffmpeg') is None:
-        print('Aviso: falta ffmpeg (sudo apt install ffmpeg)', file=sys.stderr)
+        print('Warning: ffmpeg is missing (sudo apt install ffmpeg)', file=sys.stderr)
     app = App()
     # Optional: gui.py <URL> opens the app with that link filled in.
     app.initial_url = next((a for a in sys.argv[1:] if detect_platform(a)), None)
