@@ -1,1 +1,1 @@
-pytubefix
+yt-dlp[default,curl-cffi]

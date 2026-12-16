@@ -2,75 +2,76 @@
 
 ![Downloader_Banner](https://github.com/dnlgalleguillos/youtube-downloader/assets/23320192/c161a2b2-d00a-4599-bf8c-8cc772fda8a5)
 
-To create a Python application for downloading YouTube videos on Linux, you can use the pytubefix library, which is a lightweight and easy-to-use library for accessing YouTube videos.
+A GNOME desktop app (and command-line script) to download videos from **YouTube**, **TikTok** and **Rednote (Xiaohongshu)** on Linux. It uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) as the download engine and a native GTK4 / libadwaita interface.
 
-- Linux OS Fedora and Debian with [GNOME Desktop](https://www.gnome.org/)                
+- Linux OS Debian and Fedora with [GNOME Desktop](https://www.gnome.org/)
 
-Here are the steps to create a simple YouTube video downloader app:
-Before you go any further, make sure you have Python and that the expected version is available from your command line. You can check this by running:
+## Features
 
-```bash
-  python3 --version
-```
+- Paste a link and download — the platform is detected automatically.
+- Video as **MP4** (best quality, 1080p, 720p or 480p) or **audio only as MP3**.
+- Progress bar with size, speed and time remaining; cancel at any time.
+- Choose the download folder (defaults to `~/Videos`, remembered between runs).
+- **Use the login of your browser** (Firefox, Chrome, Chromium, Brave, Edge…) for sites that need it — Rednote requires this.
+- List of recent downloads with buttons to play the file or open its folder.
+- Menu option to update the download engine when a site changes.
 
-Additionally, you’ll need to make sure you have pip available. You can check this by running:
+## Install
 
-```bash
-  python3 -m pip --version
-```
-
-If pip isn’t already installed, then first try to bootstrap it from the standard library:
-
-```bash
-  python3 -m ensurepip --default-pip
-```
-
-While pip alone is sufficient to install from pre-built binary archives, up to date copies of the setuptools and wheel projects are useful to ensure you can also install from source archives:
+1. Install the system packages:
 
 ```bash
-  python3 -m pip install --upgrade pip setuptools wheel
+  sudo apt install git python3-venv python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 ffmpeg
 ```
 
-Install ffmpeg (used to merge the video and audio streams):
+On Fedora: `sudo dnf install git python3-gobject gtk4 libadwaita ffmpeg`
+
+2. Clone the repository and run the installer (no sudo needed):
 
 ```bash
-  sudo apt install ffmpeg      # Debian
-  sudo dnf install ffmpeg      # Fedora
+  git clone https://github.com/dnlgalleguillos/youtube-downloader.git
+  cd youtube-downloader
+  ./install.sh
 ```
 
-Create a virtual environment and install [pytubefix](https://github.com/JuanBindez/pytubefix) (the maintained fork of pytube, which no longer works with YouTube):
+The installer creates a virtual environment with the latest yt-dlp and adds **Descargador de Videos** to the GNOME Activities overview. Run `./install.sh` again at any time to update yt-dlp. If you move the project folder, run it again so the menu entry points to the new location. To remove the menu entry: `./install.sh --uninstall`.
+
+## Use
+
+Open **Descargador de Videos** from Activities, paste a link and press **Descargar**.
+
+You can also start it from a terminal, optionally with a link already filled in:
 
 ```bash
-  python3 -m venv .venv
-  .venv/bin/pip install -r requirements.txt
+  .venv/bin/python gui.py "https://www.tiktok.com/@user/video/123"
 ```
 
-Run the script:
+### Rednote
+
+Rednote only shows notes to logged-in users. Log in at [rednote.com](https://www.rednote.com) in your browser, then enable **Usar la sesión de mi navegador** in the app and choose that browser. The app reads your browser's cookies locally; they are never sent anywhere except to Rednote. Links from `rednote.com`, `xiaohongshu.com` and the app's `xhslink.com` share links all work.
+
+## Command line
 
 ```bash
-  .venv/bin/python youtube_downloader.py
+  .venv/bin/python youtube_downloader.py                       # asks for the URL and folder
+  .venv/bin/python youtube_downloader.py URL ~/Videos          # video
+  .venv/bin/python youtube_downloader.py URL ~/Music --audio   # MP3
+  .venv/bin/python youtube_downloader.py URL ~/Videos --cookies=firefox
 ```
-Enter the YouTube video URL when prompted, and press Enter.
 
-Optionally, enter the output path where you want to save the downloaded video. Press Enter to use the current directory as the output path.
+## Files
 
-```bash
-  Enter the YouTube video URL: https://www.youtube.com/watch?v=5NgNicANyqM&t=25459s
-```
-Enter the output path
+| File | What it does |
+| --- | --- |
+| `gui.py` | GTK4 / libadwaita app |
+| `downloader.py` | Download engine shared by the app and the script (yt-dlp) |
+| `youtube_downloader.py` | Command-line version |
+| `install.sh` | Creates the virtual environment and the GNOME menu entry |
 
-```bash
-  Enter the output path (press Enter for the current directory):
-```
-This is great for downloading a video of more than 11 hours of study.
+## Troubleshooting
 
-```bash
-  Video downloaded successfully: /home/daniel/Videos/./Harvard CS50’s Artificial Intelligence with Python – Full University Course.mp4
-```
-This is a basic example, and you may want to add more features, such as downloading specific video resolutions or creating a simple GUI for a better user experience. Keep in mind that downloading YouTube videos may violate YouTube's terms of service, so make sure to use this script responsibly and in compliance with YouTube's policies.
+- **A site stopped working:** sites change often. Use *Menu → Actualizar motor de descarga* (or `./install.sh`) and restart the app.
+- **"Este video no está disponible desde tu país o red":** the uploader restricted the video by region.
+- **Rednote says it needs a login:** see [Rednote](#rednote) above; make sure you are logged in in the browser you selected.
 
-Although [You-Get](https://github.com/soimort/you-get) is a viable option for those who prefer the command line and simplicity of use, those seeking faster downloads may opt for alternatives that can offer higher download speeds.  
-
-```bash
-  pip3 install you-get
-```
+Keep in mind that downloading videos may violate the terms of service of these sites, so use this app responsibly and only for content you have the right to download.
