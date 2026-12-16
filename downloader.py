@@ -208,6 +208,8 @@ class Download:
         self._cancelled = False
         self.title = None
         self.image_count = 0  # > 0 when the link was a photo post
+        self.kind = None      # 'video', 'audio' or 'images' once finished
+        self.details = ''     # e.g. 'MP4 · 1080p · 61.9 MB · 4:12'
 
     def cancel(self):
         self._cancelled = True
@@ -304,7 +306,25 @@ class Download:
 
         downloads = info.get('requested_downloads') or []
         path = downloads[-1].get('filepath') if downloads else None
-        return path or info.get('filepath') or info.get('_filename')
+        path = path or info.get('filepath') or info.get('_filename')
+        self._describe(path, info)
+        return path
+
+    def _describe(self, path, info):
+        """Fill kind and details: a short line about the finished file."""
+        ext = os.path.splitext(path or '')[1].lstrip('.').lower()
+        self.kind = 'audio' if self.audio_only or ext in ('mp3', 'm4a', 'opus') else 'video'
+        parts = [ext.upper()] if ext else []
+        if self.kind == 'audio':
+            if ext == 'mp3':
+                parts.append('192 kbps')
+        elif info.get('height'):
+            parts.append(f'{info["height"]}p')
+        if path and os.path.isfile(path):
+            parts.append(_size(os.path.getsize(path)))
+        if info.get('duration'):
+            parts.append(_clock(info['duration']))
+        self.details = ' · '.join(parts)
 
     def _extract(self, ydl):
         """Get the raw info for the link, following short links and redirects,
@@ -349,6 +369,11 @@ class Download:
                 f.write(data)
         self.on_progress(1, f'{len(images)} images')
         self.image_count = len(images)
+        self.kind = 'images'
+        total = sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)
+                    if os.path.isfile(os.path.join(folder, f)))
+        self.details = (f'{len(images)} image{"s" if len(images) != 1 else ""} · '
+                        f'{_size(total)}')
         return folder
 
 
@@ -371,6 +396,13 @@ def _size(n):
         if n < 1024 or unit == 'GB':
             return f'{n:.0f} {unit}' if unit in ('B', 'KB') else f'{n:.1f} {unit}'
         n /= 1024
+
+
+def _clock(seconds):
+    """Video length as 4:12 or 1:02:03."""
+    seconds = int(seconds)
+    h, m, s = seconds // 3600, seconds % 3600 // 60, seconds % 60
+    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
 
 
 def _duration(seconds):

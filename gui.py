@@ -173,6 +173,26 @@ class MainWindow(Adw.ApplicationWindow):
         self.button.connect('clicked', self.on_download_clicked)
         button_group.add(self.button)
 
+        # --- Last download (kept in memory only, replaced by the next one) --
+        self.last_group = Adw.PreferencesGroup(visible=False)
+        page.add(self.last_group)
+        self.last_row = Adw.ActionRow(use_markup=False, title_lines=1, subtitle_lines=1)
+        self.last_icon = Gtk.Image()
+        self.last_row.add_prefix(self.last_icon)
+        self.last_open = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.last_open.add_css_class('flat')
+        self.last_open.connect('clicked', lambda *_: self.last_path and
+                               self.open_file(self.last_path))
+        clear = Gtk.Button(icon_name='window-close-symbolic', valign=Gtk.Align.CENTER,
+                           tooltip_text='Clear')
+        clear.add_css_class('flat')
+        clear.connect('clicked', lambda *_: self.clear_last())
+        self.last_row.add_suffix(self.last_open)
+        self.last_row.add_suffix(clear)
+        self.last_row.set_activatable_widget(self.last_open)
+        self.last_group.add(self.last_row)
+        self.last_path = None
+
         # Drop a link onto the window
         drop = Gtk.DropTarget.new(str, Gdk.DragAction.COPY)
         drop.connect('drop', lambda _t, value, _x, _y: self.url_row.set_text(value.strip())
@@ -325,7 +345,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.detail_label.set_text(text)
 
     def finished(self, path, error):
-        images = self.download.image_count if self.download else 0
+        download = self.download
         self.download = None
         self.set_busy(False)
         if error:
@@ -337,16 +357,39 @@ class MainWindow(Adw.ApplicationWindow):
                 self.toast(error)
             return
 
-        # Nothing is kept about past downloads: just a short notice.
         self.progress_group.set_visible(False)
         self.url_row.set_text('')
+        images = download.image_count if download else 0
         if images:
-            text = f'Saved {images} image{"s" if images != 1 else ""}'
-            self.toast(text, 'Open Folder', lambda: self.open_file(path), timeout=6)
-        elif path:
-            self.toast('Download complete', 'Open', lambda: self.open_file(path), timeout=6)
+            self.toast(f'Saved {images} image{"s" if images != 1 else ""}')
         else:
             self.toast('Download complete')
+        if path and download:
+            self.show_last(path, download)
+
+    def show_last(self, path, download):
+        """Show the download that just finished. Only this one, only in memory:
+        nothing about it is written to disk and it is gone when the app closes."""
+        kind = download.kind or 'video'
+        title = download.title or os.path.basename(path)
+        self.last_path = path
+        self.last_row.set_title(title)
+        self.last_row.set_subtitle(download.details)
+        self.last_row.set_tooltip_text(title)
+        self.last_icon.set_from_icon_name({'audio': 'audio-x-generic-symbolic',
+                                           'images': 'image-x-generic-symbolic'}
+                                          .get(kind, 'video-x-generic-symbolic'))
+        if kind == 'images':
+            self.last_open.set_icon_name('folder-open-symbolic')
+            self.last_open.set_tooltip_text('Open Folder')
+        else:
+            self.last_open.set_icon_name('media-playback-start-symbolic')
+            self.last_open.set_tooltip_text('Open')
+        self.last_group.set_visible(True)
+
+    def clear_last(self):
+        self.last_path = None
+        self.last_group.set_visible(False)
 
     def open_file(self, path):
         Gtk.FileLauncher(file=Gio.File.new_for_path(path)).launch(self, None, None, None)

@@ -51,6 +51,8 @@ def main():
         print(f"\nError: {friendly_error(e, platform, bool(cookies))}")
         return 1
 
+    if download.details:
+        print(f"\n{download.details}", end='')
     if download.image_count:
         n = download.image_count
         print(f"\nSaved {n} image{'s' if n != 1 else ''} in: {path}")

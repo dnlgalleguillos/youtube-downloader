@@ -14,7 +14,8 @@ A GNOME desktop app (and command-line script) to download videos from **YouTube*
 - Progress bar with size, speed and time remaining; cancel at any time.
 - Choose the download folder (defaults to `~/Videos`, remembered between runs).
 - **Use the login of your browser** (Firefox, Chrome, Chromium, Brave, Edge…, including Flatpak installs) for videos that need it.
-- No download history: the app keeps no list of what you downloaded, only a short notice with an *Open* button.
+- Shows the **last download** under the button (name, then format, quality, size and length, e.g. `MP4 · 1080p · 61.9 MB · 4:12`) with *Open* and *Clear* buttons.
+- No download history: only the last download is shown, it is kept in memory only and is gone when you close the app.
 - Menu option to update the download engine when a site changes.
 - Follows the GNOME light/dark style.
 
