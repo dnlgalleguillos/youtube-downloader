@@ -19,9 +19,9 @@ A GNOME desktop app (and command-line script) to download videos from **YouTube*
 - Follows the GNOME light/dark style.
 
 <p align="center">
-  <img src="data/screenshots/app-light.png" width="45%" alt="Video Downloader in light mode">
+  <img src="data/screenshots/app-light.png" width="45%" alt="Video Downloader saving the photos of a Rednote post, light mode">
   &nbsp;
-  <img src="data/screenshots/app-dark.png" width="45%" alt="Video Downloader in dark mode">
+  <img src="data/screenshots/app-dark.png" width="45%" alt="Video Downloader downloading a TikTok video, dark mode">
 </p>
 
 ## Install
