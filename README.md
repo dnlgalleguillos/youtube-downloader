@@ -8,12 +8,13 @@ A GNOME desktop app (and command-line script) to download videos from **YouTube*
 
 ## Features
 
-- Paste a link and download — the platform is detected automatically.
+- Paste a link and download — the platform is detected automatically, even when the link comes inside a shared message.
+- **Photo posts** (Rednote photo notes and TikTok slideshows): every picture is saved in its own folder (`01.jpg`, `02.jpg`…).
 - Video as **MP4** (best quality, 1080p, 720p or 480p) or **audio only as MP3**.
 - Progress bar with size, speed and time remaining; cancel at any time.
 - Choose the download folder (defaults to `~/Videos`, remembered between runs).
 - **Use the login of your browser** (Firefox, Chrome, Chromium, Brave, Edge…, including Flatpak installs) for videos that need it.
-- List of recent downloads with buttons to play the file or open its folder.
+- No download history: the app keeps no list of what you downloaded, only a short notice with an *Open* button.
 - Menu option to update the download engine when a site changes.
 - Follows the GNOME light/dark style.
 

@@ -10,7 +10,11 @@ import shutil
 from urllib.parse import urlparse, urlunparse
 
 import yt_dlp
-from yt_dlp.utils import DownloadCancelled
+from yt_dlp.extractor.tiktok import TikTokIE
+from yt_dlp.extractor.xiaohongshu import XiaoHongShuIE
+from yt_dlp.networking import Request
+from yt_dlp.utils import DownloadCancelled, url_or_none
+from yt_dlp.utils.traversal import traverse_obj
 
 PLATFORMS = {
     'YouTube': ('youtube.com', 'youtu.be'),
@@ -135,6 +139,59 @@ def _js_runtimes():
     return runtimes or {'deno': {}}
 
 
+class RednoteNoteIE(XiaoHongShuIE):
+    """yt-dlp's Rednote extractor, plus the pictures of photo notes."""
+    _VALID_URL = XiaoHongShuIE._VALID_URL
+    IE_NAME = 'XiaoHongShu'
+    _TESTS = []
+    _state = None
+
+    def _search_json(self, *args, **kwargs):
+        result = super()._search_json(*args, **kwargs)
+        self._state = result  # the page's initial state, which holds imageList
+        return result
+
+    def _real_extract(self, url):
+        info = super()._real_extract(url)
+        note = traverse_obj(self._state, ('note', 'noteDetailMap', info['id'], 'note')) or {}
+        if not info.get('formats') and note.get('type') != 'video':
+            info['_images'] = traverse_obj(note, ('imageList', ..., {
+                lambda img: url_or_none(img.get('urlDefault')) or url_or_none(img.get('url'))}))
+        return info
+
+
+class TikTokPostIE(TikTokIE):
+    """TikTok posts, including photo posts (slideshows): yt-dlp alone only
+    saves their music, so return the pictures instead."""
+    _VALID_URL = (r'https?://(?:www\.)?tiktok\.com/@(?P<user_id>[\w.-]+)/'
+                  r'(?:video|photo)/(?P<id>\d+)')
+    IE_NAME = 'TikTok'
+    _TESTS = []
+
+    def _real_extract(self, url):
+        post_id, user_id = self._match_valid_url(url).group('id', 'user_id')
+        # The /photo/ page carries no data; the /video/ page has both kinds.
+        video_url = self._create_url(user_id, post_id)
+        data, status = self._extract_web_data_and_status(video_url, post_id, fatal=False)
+        images = traverse_obj(data, ('imagePost', 'images', ..., 'imageURL', 'urlList',
+                                     0, {url_or_none}))
+        if images:
+            return {
+                'id': post_id,
+                'title': traverse_obj(data, ('desc', {str})) or f'TikTok photos {post_id}',
+                'formats': [],
+                '_images': images,
+            }
+        if data and status == 0:
+            return self._parse_aweme_video_web(data, video_url, post_id)
+        return super()._real_extract(video_url)  # reports the right error
+
+
+_EXTRA_IES = (RednoteNoteIE, TikTokPostIE)
+_IMAGE_EXTS = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+               'image/heic': 'heic', 'image/avif': 'avif', 'image/gif': 'gif'}
+
+
 class Download:
     """One download. Call run() from a worker thread; cancel() from anywhere."""
 
@@ -150,6 +207,7 @@ class Download:
         self.on_status = on_status or (lambda text: None)
         self._cancelled = False
         self.title = None
+        self.image_count = 0  # > 0 when the link was a photo post
 
     def cancel(self):
         self._cancelled = True
@@ -230,23 +288,82 @@ class Download:
                         f'Could not read the cookies of {self.cookies_browser} '
                         f'({e}). Turn off "Use my browser login" or pick another '
                         'browser.') from e
-            if urlparse(self.url).hostname in ('xhslink.com', 'www.xhslink.com'):
-                # Rednote short link: follow the redirect to the real note.
-                with ydl.urlopen(self.url) as response:
-                    self.url = normalize_url(response.url)
-            info = ydl.extract_info(self.url, download=False)
+            for ie in _EXTRA_IES:
+                ydl.add_info_extractor(ie())
+            info = self._extract(ydl)
             if info.get('_type') == 'playlist':
                 entries = [e for e in info.get('entries') or [] if e]
                 if not entries:
                     raise RuntimeError('No video found at that link')
                 info = entries[0]
             self.title = info.get('title') or info.get('id')
+            if info.get('_images'):
+                return self._save_images(ydl, info)
             self.on_status(f'Downloading: {self.title}')
             info = ydl.process_ie_result(info, download=True)
 
         downloads = info.get('requested_downloads') or []
         path = downloads[-1].get('filepath') if downloads else None
         return path or info.get('filepath') or info.get('_filename')
+
+    def _extract(self, ydl):
+        """Get the raw info for the link, following short links and redirects,
+        and using our own extractors for photo posts."""
+        url = self.url
+        host = urlparse(url).hostname or ''
+        if host in ('xhslink.com', 'www.xhslink.com'):
+            # Rednote short link: follow the redirect to the real note.
+            with ydl.urlopen(url) as response:
+                url = normalize_url(response.url)
+        elif host in ('vm.tiktok.com', 'vt.tiktok.com') or urlparse(url).path.startswith('/t/'):
+            # TikTok short link: may point to a photo post, so resolve it here.
+            req = Request(url, headers={'User-Agent': 'facebookexternalhit/1.1'},
+                          method='HEAD')
+            with ydl.urlopen(req) as response:
+                url = response.url
+        for _ in range(5):
+            ie_key = next((ie.ie_key() for ie in _EXTRA_IES if ie.suitable(url)), None)
+            info = ydl.extract_info(url, download=False, process=False, ie_key=ie_key)
+            if info.get('_type') not in ('url', 'url_transparent'):
+                return info
+            url = info['url']
+        raise RuntimeError('Too many redirects')
+
+    def _save_images(self, ydl, info):
+        """Save every picture of a photo post into its own folder."""
+        images = info['_images']
+        name = ydl.prepare_filename(info, outtmpl='%(title).90B [%(id)s]')
+        folder = os.path.join(self.output_dir, os.path.basename(name))
+        os.makedirs(folder, exist_ok=True)
+        headers = {'Referer': self.url}
+        for n, image_url in enumerate(images, 1):
+            if self._cancelled:
+                raise DownloadCancelled('Cancelled')
+            self.on_status(f'Saving image {n} of {len(images)}: {self.title}')
+            self.on_progress((n - 1) / len(images), f'{n - 1} of {len(images)} images')
+            with ydl.urlopen(Request(image_url, headers=headers)) as response:
+                data = response.read()
+                ctype = (response.headers.get('Content-Type') or '').split(';')[0].strip()
+            ext = _IMAGE_EXTS.get(ctype) or _sniff_ext(data)
+            with open(os.path.join(folder, f'{n:02d}.{ext}'), 'wb') as f:
+                f.write(data)
+        self.on_progress(1, f'{len(images)} images')
+        self.image_count = len(images)
+        return folder
+
+
+def _sniff_ext(data):
+    if data[:3] == b'\xff\xd8\xff':
+        return 'jpg'
+    if data[:8] == b'\x89PNG\r\n\x1a\n':
+        return 'png'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'webp'
+    if data[4:12] in (b'ftypheic', b'ftypmif1', b'ftypheix'):
+        return 'heic'
+    if data[4:12] == b'ftypavif':
+        return 'avif'
+    return 'jpg'
 
 
 def _size(n):
@@ -285,8 +402,7 @@ def friendly_error(exc, platform=None, used_cookies=False):
                                   or '/404' in low or 'unsupported url' in low):
         if used_cookies:
             return ('Rednote did not show the video. Copy the link again from your browser '
-                    '(Share → Copy link) and try again. The note may also be images only, '
-                    'or your login may have expired.')
+                    '(Share → Copy link) and try again. Your login may also have expired.')
         return REDNOTE_LOGIN_HINT
     if 'ip address is blocked' in low:
         return 'This video is not available in your country or network.'

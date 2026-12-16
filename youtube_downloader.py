@@ -41,8 +41,9 @@ def main():
         print(f'\n{text}' if text else '', flush=True)
 
     try:
-        path = Download(url, output_path, audio_only=audio_only, cookies_browser=cookies,
-                        on_progress=progress, on_status=status).run()
+        download = Download(url, output_path, audio_only=audio_only, cookies_browser=cookies,
+                            on_progress=progress, on_status=status)
+        path = download.run()
     except KeyboardInterrupt:
         print("\nCancelled")
         return 1
@@ -50,7 +51,11 @@ def main():
         print(f"\nError: {friendly_error(e, platform, bool(cookies))}")
         return 1
 
-    print(f"\nVideo downloaded successfully: {path}")
+    if download.image_count:
+        n = download.image_count
+        print(f"\nSaved {n} image{'s' if n != 1 else ''} in: {path}")
+    else:
+        print(f"\nDownloaded successfully: {path}")
     return 0
 
 

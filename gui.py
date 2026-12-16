@@ -86,7 +86,7 @@ class MainWindow(Adw.ApplicationWindow):
         # --- Link -----------------------------------------------------------
         link_group = Adw.PreferencesGroup(
             title='Link',
-            description='Paste a link to a YouTube, TikTok or Rednote video.')
+            description='Paste a link to a YouTube, TikTok or Rednote video or photo post.')
         page.add(link_group)
 
         self.url_row = Adw.EntryRow(title='Video link')
@@ -172,10 +172,6 @@ class MainWindow(Adw.ApplicationWindow):
         self.button.set_size_request(200, -1)
         self.button.connect('clicked', self.on_download_clicked)
         button_group.add(self.button)
-
-        # --- Recent downloads ----------------------------------------------
-        self.recent_group = Adw.PreferencesGroup(title='Recent downloads', visible=False)
-        page.add(self.recent_group)
 
         # Drop a link onto the window
         drop = Gtk.DropTarget.new(str, Gdk.DragAction.COPY)
@@ -329,6 +325,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.detail_label.set_text(text)
 
     def finished(self, path, error):
+        images = self.download.image_count if self.download else 0
         self.download = None
         self.set_busy(False)
         if error:
@@ -340,39 +337,19 @@ class MainWindow(Adw.ApplicationWindow):
                 self.toast(error)
             return
 
+        # Nothing is kept about past downloads: just a short notice.
         self.progress_group.set_visible(False)
         self.url_row.set_text('')
-        name = os.path.basename(path) if path else 'Download complete'
-        self.add_recent(path, name)
-        self.toast(f'Downloaded: {name}', 'Open', lambda: self.open_file(path), timeout=6)
-
-    def add_recent(self, path, name):
-        row = Adw.ActionRow(title=name, subtitle=os.path.dirname(path) if path else '')
-        row.set_use_markup(False)
-        row.set_title_lines(2)
-        row.add_prefix(Gtk.Image(icon_name='audio-x-generic-symbolic' if path and
-                                 path.endswith('.mp3') else 'video-x-generic-symbolic'))
-        if path:
-            play = Gtk.Button(icon_name='media-playback-start-symbolic',
-                              valign=Gtk.Align.CENTER, tooltip_text='Open')
-            play.add_css_class('flat')
-            play.connect('clicked', lambda *_: self.open_file(path))
-            folder = Gtk.Button(icon_name='folder-symbolic', valign=Gtk.Align.CENTER,
-                                tooltip_text='Show in Folder')
-            folder.add_css_class('flat')
-            folder.connect('clicked', lambda *_: self.open_folder(path))
-            row.add_suffix(play)
-            row.add_suffix(folder)
-            row.set_activatable_widget(play)
-        self.recent_group.add(row)
-        self.recent_group.set_visible(True)
+        if images:
+            text = f'Saved {images} image{"s" if images != 1 else ""}'
+            self.toast(text, 'Open Folder', lambda: self.open_file(path), timeout=6)
+        elif path:
+            self.toast('Download complete', 'Open', lambda: self.open_file(path), timeout=6)
+        else:
+            self.toast('Download complete')
 
     def open_file(self, path):
         Gtk.FileLauncher(file=Gio.File.new_for_path(path)).launch(self, None, None, None)
-
-    def open_folder(self, path):
-        Gtk.FileLauncher(file=Gio.File.new_for_path(path)).open_containing_folder(
-            self, None, None, None)
 
     def on_close(self, _window):
         if self.download is not None:
