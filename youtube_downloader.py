@@ -10,7 +10,7 @@ Without arguments it asks for the URL and the output folder.
 
 import sys
 
-from downloader import Download, detect_platform, friendly_error
+from downloader import Download, detect_platform, extract_url, friendly_error
 
 
 def main():
@@ -26,6 +26,7 @@ def main():
     else:
         output_path = input("Enter the output path (press Enter for the current directory): ") or '.'
 
+    url = extract_url(url)
     platform = detect_platform(url)
     if platform is None:
         print("Error: that is not a valid URL")

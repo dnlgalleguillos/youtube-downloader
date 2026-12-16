@@ -5,6 +5,7 @@ many other sites. ffmpeg is needed to merge video+audio and to make MP3s.
 """
 
 import os
+import re
 import shutil
 from urllib.parse import urlparse, urlunparse
 
@@ -25,9 +26,23 @@ QUALITIES = {
 }
 
 
+_URL_RE = re.compile(r'(?:https?://|www\.)[^\s<>"\'，。！]+', re.I)
+_BARE_RE = re.compile(
+    r'(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|tiktok\.com|xiaohongshu\.com|'
+    r'xhslink\.com|rednote\.com)/[^\s<>"\'，。！]*', re.I)
+
+
+def extract_url(text):
+    """Pull the first link out of pasted text (share messages often wrap the
+    link in a title and other words). Returns '' if there is no link."""
+    text = (text or '').strip()
+    match = _URL_RE.search(text) or _BARE_RE.search(text)
+    return match.group(0).rstrip('.,;:!?)]}') if match else ''
+
+
 def detect_platform(url):
     """Return 'YouTube', 'TikTok', 'Rednote', 'Other' or None if not a URL."""
-    url = url.strip()
+    url = extract_url(url)
     if not url:
         return None
     if '://' not in url:

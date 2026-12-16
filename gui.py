@@ -17,7 +17,8 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from downloader import (BROWSERS, Download, DownloadCancelled,  # noqa: E402
-                        detect_platform, engine_version, friendly_error)
+                        detect_platform, engine_version, extract_url,
+                        friendly_error)
 
 APP_ID = 'io.github.dnlgalleguillos.VideoDownloader'
 APP_NAME = 'Video Downloader'
@@ -169,7 +170,6 @@ class MainWindow(Adw.ApplicationWindow):
         self.button.add_css_class('pill')
         self.button.add_css_class('suggested-action')
         self.button.set_size_request(200, -1)
-        self.button.set_sensitive(False)
         self.button.connect('clicked', self.on_download_clicked)
         button_group.add(self.button)
 
@@ -242,8 +242,6 @@ class MainWindow(Adw.ApplicationWindow):
         platform = detect_platform(row.get_text())
         self.platform_label.set_visible(platform is not None)
         self.platform_label.set_text({'Other': 'Other site'}.get(platform, platform or ''))
-        if self.download is None:
-            self.button.set_sensitive(platform is not None)
 
     def on_format_changed(self, *_):
         self.quality_row.set_visible(self.format_row.get_selected() == 0)
@@ -289,8 +287,11 @@ class MainWindow(Adw.ApplicationWindow):
             self.status_label.set_text('Cancelling…')
             return
 
-        url = self.url_row.get_text().strip()
-        if detect_platform(url) is None:
+        url = extract_url(self.url_row.get_text())
+        if not url or detect_platform(url) is None:
+            self.toast('Paste a video link first' if not self.url_row.get_text().strip()
+                       else 'That does not look like a video link')
+            self.url_row.grab_focus()
             return
         self.save_settings()
 
